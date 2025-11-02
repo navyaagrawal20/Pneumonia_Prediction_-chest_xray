@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pneumonia Detection System</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        body {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+        }
+        .card {
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+        }
+        .btn-primary {
+            background: linear-gradient(45deg, #667eea, #764ba2);
+            border: none;
+            border-radius: 25px;
+        }
+        .btn-primary:hover {
+            background: linear-gradient(45deg, #764ba2, #667eea);
+            transform: translateY(-2px);
+        }
+        .upload-area {
+            border: 3px dashed #667eea;
+            border-radius: 15px;
+            padding: 2rem;
+            text-align: center;
+            background: rgba(255,255,255,0.1);
+            transition: all 0.3s ease;
+        }
+        .upload-area:hover {
+            background: rgba(255,255,255,0.2);
+            transform: translateY(-2px);
+        }
+        .upload-area.dragover {
+            background: rgba(102, 126, 234, 0.1);
+            border-color: #764ba2;
+        }
+        .prediction-result {
+            margin-top: 2rem;
+            padding: 1.5rem;
+            border-radius: 15px;
+            background: white;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+        }
+        .confidence-bar {
+            height: 20px;
+            border-radius: 10px;
+            background: #e9ecef;
+            overflow: hidden;
+        }
+        .confidence-fill {
+            height: 100%;
+            transition: width 0.5s ease;
+            border-radius: 10px;
+        }
+        .normal { background: linear-gradient(90deg, #28a745, #20c997); }
+        .pneumonia { background: linear-gradient(90deg, #dc3545, #fd7e14); }
+        
+        .image-container {
+            position: relative;
+            display: inline-block;
+            max-width: 100%;
+        }
+        .image-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0,0,0,0.7);
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+        .image-container:hover .image-overlay {
+            opacity: 1;
+        }
+        
+        .spinner-border-sm {
+            width: 1rem;
+            height: 1rem;
+        }
+    </style>
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark bg-transparent">
+        <div class="container">
+            <a class="navbar-brand" href="/">
+                <i class="fas fa-lungs me-2"></i>Pneumonia Detection System
+            </a>
+            <div class="navbar-nav ms-auto">
+                <a class="nav-link" href="/about">
+                    <i class="fas fa-info-circle me-1"></i>About
+                </a>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container mt-4">
+        <div class="row justify-content-center">
+            <div class="col-lg-8">
+                <div class="card">
+                    <div class="card-body p-4">
+                        <h2 class="card-title text-center mb-4">
+                            <i class="fas fa-x-ray me-2 text-primary"></i>
+                            AI-Powered Chest X-Ray Analysis
+                        </h2>
+                        
+                        {% if not model_loaded %}
+                        <div class="alert alert-warning text-center" role="alert">
+                            <i class="fas fa-exclamation-triangle me-2"></i>
+                            <strong>Model Not Available</strong><br>
+                            Please train the model first by running <code>python src/train_model.py</code>
+                        </div>
+                        {% else %}
+                        
+                        <div class="upload-area" id="uploadArea">
+                            <i class="fas fa-cloud-upload-alt fa-3x text-primary mb-3"></i>
+                            <h5>Upload Chest X-Ray Image</h5>
+                            <p class="text-muted mb-3">Drag and drop an image here or click to browse</p>
+                            <input type="file" id="fileInput" accept=".png,.jpg,.jpeg" style="display: none;">
+                            <button type="button" class="btn btn-primary" onclick="document.getElementById('fileInput').click()">
+                                <i class="fas fa-folder-open me-2"></i>Choose File
+                            </button>
+                            <div class="mt-2 text-muted small">
+                                Supported formats: PNG, JPG, JPEG (Max: 16MB)
+                            </div>
+                        </div>
+
+                        <div id="selectedFile" class="mt-3" style="display: none;">
+                            <div class="d-flex align-items-center">
+                                <i class="fas fa-file-image text-primary me-2"></i>
+                                <span id="fileName"></span>
+                                <button type="button" class="btn btn-sm btn-outline-danger ms-auto" onclick="clearFile()">
+                                    <i class="fas fa-times"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="text-center mt-4">
+                            <button type="button" id="analyzeBtn" class="btn btn-primary btn-lg" onclick="analyzeImage()" disabled>
+                                <i class="fas fa-microscope me-2"></i>Analyze X-Ray
+                            </button>
+                        </div>
+
+                        <div class="mt-3">
+                            <label for="userQuestion" class="form-label text-white">Ask a health question (optional)</label>
+                            <div class="input-group">
+                                <input type="text" id="userQuestion" class="form-control" placeholder="E.g. What should I eat during recovery?">
+                                <button class="btn btn-outline-light" type="button" onclick="clearQuestion()">Clear</button>
+                            </div>
+                            <small class="text-white-50">You can ask a short question and receive quick guidance.</small>
+                        </div>
+
+                        <div id="loadingSpinner" class="text-center mt-4" style="display: none;">
+                            <div class="spinner-border text-primary" role="status">
+                                <span class="visually-hidden">Analyzing...</span>
+                            </div>
+                            <p class="mt-2 text-muted">Analyzing image... This may take a few moments</p>
+                        </div>
+
+                        <div id="results" style="display: none;">
+                            <div class="prediction-result">
+                                <div class="row">
+                                    <div class="col-md-6">
+                                        <h5><i class="fas fa-chart-line me-2"></i>Analysis Results</h5>
+                                        <div class="mb-3">
+                                            <h6>Prediction:</h6>
+                                            <span id="predictionLabel" class="badge fs-6"></span>
+                                        </div>
+                                        <div class="mb-3">
+                                            <h6>Confidence Score:</h6>
+                                            <div class="confidence-bar">
+                                                <div id="confidenceBar" class="confidence-fill"></div>
+                                            </div>
+                                            <small class="text-muted">
+                                                <span id="confidenceText"></span>
+                                            </small>
+                                        </div>
+                                        <div class="mb-3">
+                                            <h6>Technical Details:</h6>
+                                            <small class="text-muted">
+                                                Raw Score: <span id="rawScore"></span><br>
+                                                Threshold: 0.5
+                                            </small>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <h6><i class="fas fa-image me-2"></i>Original Image</h6>
+                                        <div class="image-container">
+                                            <img id="originalImage" class="img-fluid rounded" style="max-height: 200px;">
+                                            <div class="image-overlay">
+                                                <span>Original X-Ray</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                
+                                <div id="gradcamSection" class="mt-4" style="display: none;">
+                                    <h6><i class="fas fa-fire me-2"></i>Grad-CAM Visualization</h6>
+                                    <p class="text-muted small">
+                                        Heat map showing which areas the AI focused on for its decision
+                                    </p>
+                                    <div class="text-center">
+                                        <img id="gradcamImage" class="img-fluid rounded" style="max-width: 100%; max-height: 400px;">
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Suggestions and Diet Guidance -->
+                        <div id="suggestionsSection" class="mt-4" style="display: none;">
+                            <div class="card p-3">
+                                <h5><i class="fas fa-notes-medical me-2"></i>Guidance & Recommendations</h5>
+                                <div class="row">
+                                    <div class="col-md-6">
+                                        <h6 id="suggestionTitle"></h6>
+                                        <p id="suggestionSummary" class="text-muted"></p>
+                                        <h6>Measures</h6>
+                                        <ul id="measuresList"></ul>
+                                        <h6>Follow-up Actions</h6>
+                                        <p id="suggestionDetail" class="small"></p>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <h6>Dietary Recommendations</h6>
+                                        <p class="small text-muted" id="dietGoal"></p>
+                                        <h6>Focus On</h6>
+                                        <ul id="dietFocus"></ul>
+                                        <h6>Avoid</h6>
+                                        <ul id="dietAvoid"></ul>
+                                        <h6>Sample Meal Plan</h6>
+                                        <div id="mealPlan" class="small"></div>
+                                    </div>
+                                </div>
+                                <div class="mt-3">
+                                    <h6>Quick Q&A</h6>
+                                    <div id="qaAnswer" class="p-2 bg-light text-dark rounded"></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div id="errorMessage" class="alert alert-danger mt-4" style="display: none;">
+                            <i class="fas fa-exclamation-circle me-2"></i>
+                            <span id="errorText"></span>
+                        </div>
+
+                        {% endif %}
+                    </div>
+                </div>
+
+                <div class="text-center mt-4">
+                    <p class="text-white-50 small">
+                        <i class="fas fa-shield-alt me-1"></i>
+                        This tool is for educational purposes only. Always consult healthcare professionals for medical diagnosis.
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        let selectedFile = null;
+
+        // File input handling
+        document.getElementById('fileInput').addEventListener('change', function(e) {
+            if (e.target.files.length > 0) {
+                selectedFile = e.target.files[0];
+                displaySelectedFile();
+            }
+        });
+
+        // Drag and drop handling
+        const uploadArea = document.getElementById('uploadArea');
+
+        ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+            uploadArea.addEventListener(eventName, preventDefaults, false);
+        });
+
+        function preventDefaults(e) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+
+        ['dragenter', 'dragover'].forEach(eventName => {
+            uploadArea.addEventListener(eventName, highlight, false);
+        });
+
+        ['dragleave', 'drop'].forEach(eventName => {
+            uploadArea.addEventListener(eventName, unhighlight, false);
+        });
+
+        function highlight(e) {
+            uploadArea.classList.add('dragover');
+        }
+
+        function unhighlight(e) {
+            uploadArea.classList.remove('dragover');
+        }
+
+        uploadArea.addEventListener('drop', handleDrop, false);
+
+        function handleDrop(e) {
+            const dt = e.dataTransfer;
+            const files = dt.files;
+
+            if (files.length > 0) {
+                selectedFile = files[0];
+                displaySelectedFile();
+            }
+        }
+
+        function displaySelectedFile() {
+            if (selectedFile) {
+                document.getElementById('fileName').textContent = selectedFile.name;
+                document.getElementById('selectedFile').style.display = 'block';
+                document.getElementById('analyzeBtn').disabled = false;
+                
+                // Hide previous results
+                document.getElementById('results').style.display = 'none';
+                document.getElementById('errorMessage').style.display = 'none';
+            }
+        }
+
+        function clearFile() {
+            selectedFile = null;
+            document.getElementById('selectedFile').style.display = 'none';
+            document.getElementById('analyzeBtn').disabled = true;
+            document.getElementById('fileInput').value = '';
+            document.getElementById('results').style.display = 'none';
+            document.getElementById('errorMessage').style.display = 'none';
+        }
+
+        function analyzeImage() {
+            if (!selectedFile) return;
+
+            const formData = new FormData();
+            formData.append('file', selectedFile);
+            const question = document.getElementById('userQuestion').value || '';
+            formData.append('question', question);
+
+            // Show loading
+            document.getElementById('loadingSpinner').style.display = 'block';
+            document.getElementById('analyzeBtn').disabled = true;
+            document.getElementById('results').style.display = 'none';
+            document.getElementById('errorMessage').style.display = 'none';
+
+            fetch('/predict', {
+                method: 'POST',
+                body: formData
+            })
+            .then(response => response.json())
+            .then(data => {
+                document.getElementById('loadingSpinner').style.display = 'none';
+                document.getElementById('analyzeBtn').disabled = false;
+
+                if (data.success) {
+                    displayResults(data);
+                } else {
+                    displayError(data.error);
+                }
+            })
+            .catch(error => {
+                document.getElementById('loadingSpinner').style.display = 'none';
+                document.getElementById('analyzeBtn').disabled = false;
+                displayError('Network error occurred. Please try again.');
+            });
+        }
+
+        function displayResults(data) {
+            // Update prediction label
+            const predictionLabel = document.getElementById('predictionLabel');
+            predictionLabel.textContent = data.prediction;
+            predictionLabel.className = `badge fs-6 ${data.prediction === 'NORMAL' ? 'bg-success' : 'bg-danger'}`;
+
+            // Update confidence bar
+            const confidenceBar = document.getElementById('confidenceBar');
+            const confidencePercent = (data.confidence * 100).toFixed(1);
+            confidenceBar.style.width = confidencePercent + '%';
+            confidenceBar.className = `confidence-fill ${data.prediction === 'NORMAL' ? 'normal' : 'pneumonia'}`;
+            
+            document.getElementById('confidenceText').textContent = `${confidencePercent}% confidence`;
+            document.getElementById('rawScore').textContent = data.raw_score.toFixed(6);
+
+            // Display original image
+            if (data.image_url) {
+                document.getElementById('originalImage').src = data.image_url;
+            }
+
+            // Display Grad-CAM if available
+            if (data.gradcam_available && data.gradcam_url) {
+                document.getElementById('gradcamImage').src = data.gradcam_url;
+                document.getElementById('gradcamSection').style.display = 'block';
+            } else {
+                document.getElementById('gradcamSection').style.display = 'none';
+            }
+
+            document.getElementById('results').style.display = 'block';
+
+            // Display suggestions
+            if (data.suggestions) {
+                const s = data.suggestions;
+                document.getElementById('suggestionTitle').textContent = s.title || '';
+                document.getElementById('suggestionSummary').textContent = s.summary || '';
+
+                const measuresList = document.getElementById('measuresList');
+                measuresList.innerHTML = '';
+                (s.measures || []).forEach(m => {
+                    const li = document.createElement('li'); li.textContent = m; measuresList.appendChild(li);
+                });
+
+                document.getElementById('suggestionDetail').textContent = s.detailed || '';
+
+                // Diet
+                document.getElementById('dietGoal').textContent = (s.dietary_recommendations && s.dietary_recommendations.goal) || '';
+                const dietFocus = document.getElementById('dietFocus'); dietFocus.innerHTML = '';
+                (s.dietary_recommendations && s.dietary_recommendations.focus_on || []).forEach(i=>{ const li=document.createElement('li'); li.textContent=i; dietFocus.appendChild(li); });
+                const dietAvoid = document.getElementById('dietAvoid'); dietAvoid.innerHTML = '';
+                (s.dietary_recommendations && s.dietary_recommendations.avoid || []).forEach(i=>{ const li=document.createElement('li'); li.textContent=i; dietAvoid.appendChild(li); });
+
+                const mealPlan = document.getElementById('mealPlan');
+                mealPlan.innerHTML = '';
+                if (s.sample_meal_plan) {
+                    Object.keys(s.sample_meal_plan).forEach(day => {
+                        const p = document.createElement('p');
+                        p.innerHTML = `<strong>${day.replace(/_/g,' ').toUpperCase()}:</strong> ${s.sample_meal_plan[day].join(' | ')}`;
+                        mealPlan.appendChild(p);
+                    });
+                }
+
+                document.getElementById('qaAnswer').textContent = data.qa_answer || '';
+                document.getElementById('suggestionsSection').style.display = 'block';
+            } else {
+                document.getElementById('suggestionsSection').style.display = 'none';
+            }
+        }
+
+        function displayError(errorMessage) {
+            document.getElementById('errorText').textContent = errorMessage;
+            document.getElementById('errorMessage').style.display = 'block';
+        }
+    </script>
+</body>
+</html>

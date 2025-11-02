@@ -1,0 +1,49 @@
+# Virtual Environment
+.venv/
+venv/
+env/
+ENV/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+
+# Jupyter Notebook
+.ipynb_checkpoints
+
+# Model files (too large for GitHub)
+models/*.h5
+models/*.keras
+
+# Data files (too large for GitHub)
+data/chest_xray/
+data/__MACOSX/
+
+# Temporary files
+temp_upload.jpg
+*.tmp
+.DS_Store
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Distribution / packaging
+*.egg-info/
+dist/
+build/
+
+# Uploads folder
+static/uploads/*
+!static/uploads/.gitkeep

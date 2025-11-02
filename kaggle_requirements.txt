@@ -1,0 +1,26 @@
+# Kaggle-specific requirements for Pneumonia Detection Model
+# Most of these packages are pre-installed in Kaggle, but listed for completeness
+
+# Core ML libraries (usually pre-installed in Kaggle)
+tensorflow>=2.8.0
+numpy>=1.21.0
+pandas>=1.3.0
+scikit-learn>=1.0.0
+
+# Computer Vision
+opencv-python>=4.5.0
+pillow>=8.0.0
+
+# Visualization (usually pre-installed)
+matplotlib>=3.5.0
+seaborn>=0.11.0
+
+# Additional utilities that might be needed
+tqdm>=4.62.0
+scipy>=1.7.0
+
+# Optional: For advanced visualizations
+plotly>=5.0.0
+
+# Note: Kaggle kernels come with most ML packages pre-installed
+# This file is mainly for reference and local development
